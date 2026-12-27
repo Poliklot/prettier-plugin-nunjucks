@@ -27,7 +27,7 @@ import {
   whitespaceSensitiveRawTextElements as whitespaceSensitiveRawTextTags,
 } from 'template-format-core';
 import { normalizeInlineText, trimHtmlWhitespace, stripCommonIndent, trimSurroundingBlankLines } from 'template-format-core';
-import { nunjucksDialect } from './dialects/nunjucks/tokens';
+import { getNunjucksBlockCommentMarkers, nunjucksDialect } from './dialects/nunjucks/tokens';
 
 const { hardline, join, group, fill, indent, align, line, softline, ifBreak, lineSuffix, lineSuffixBoundary } = builders;
 const { willBreak } = utils;
@@ -305,21 +305,7 @@ function hasCommentDirective(node: CommentStatement, directive: string): boolean
 }
 
 function printCommentStatement(node: CommentStatement, options: ParserOptions): Doc {
-  if (node.trimOpen || node.trimClose) return sourceToDoc(stringifyComment(node));
-  if (node.multiline) {
-    return formatMultilineComment(node.value, options, node.inline);
-  }
-
-  if (!node.block && node.value.startsWith('<')) {
-    return templateDialect.getLineCommentTag(node.value);
-  }
-
-  if (node.block) {
-    const trimmedValue = typeof node.value === 'string' ? node.value.replace(/[ \t]+$/gm, '') : node.value;
-    return templateDialect.getBlockCommentTag(trimmedValue);
-  }
-
-  return templateDialect.getLineCommentTag(node.value);
+  return node.multiline ? formatMultilineComment(node, options) : stringifyComment(node);
 }
 
 function formatVerbatimText(content: string): Doc {
@@ -472,13 +458,8 @@ function printFlowElement(node: ElementNode, children: Doc[], open: Doc, close: 
 }
 
 function stringifyComment(node: CommentStatement): string {
-  let tag = node.block || node.multiline
-    ? templateDialect.getBlockCommentTag(node.value)
-    : templateDialect.getLineCommentTag(node.value);
-  const marker = '-';
-  if (node.trimOpen) tag = tag.slice(0, 2) + marker + tag.slice(2);
-  if (node.trimClose) tag = tag.slice(0, -2) + marker + tag.slice(-2);
-  return tag;
+  const { inlineOpen, inlineClose } = getNunjucksBlockCommentMarkers(node.trimOpen, node.trimClose);
+  return inlineOpen + node.value + inlineClose;
 }
 
 function printProgram(path: AstPath<Program>, options: ParserOptions, print: (path: AstPath) => Doc): Doc {
@@ -978,7 +959,7 @@ function printAttribute(attr: ElementAttribute, options: ParserOptions): Doc {
     return attr.name;
   }
 
-  const valueString = stringifyAttributeValue(attr.value as AttributeValue);
+  const valueString = stringifyAttributeValue(attr.value, options);
   const quote = chooseAttributeQuote(valueString, options);
 
   if (attr.name === 'class' && shouldKeepClassAttributeSingleLine(options)) {
@@ -1074,8 +1055,8 @@ function printAttributeBlock(block: BlockStatement, options: ParserOptions): Doc
   return concat([open, body, inverse, close]);
 }
 
-function stringifyAttributeValue(value: AttributeValue): string {
-  return value.parts.map((part) => stringifyNode(part as Node)).join('');
+function stringifyAttributeValue(value: AttributeValue, options?: ParserOptions): string {
+  return value.parts.map((part) => stringifyNode(part, options)).join('');
 }
 
 function getLastClassToken(value: string): string {
@@ -1396,7 +1377,7 @@ function stringifyAttribute(attr: ElementAttribute, options?: ParserOptions): st
     return attr.name;
   }
 
-  const value = stringifyAttributeValue(attr.value as AttributeValue);
+  const value = stringifyAttributeValue(attr.value, options);
   const quote = chooseAttributeQuote(value, options);
   return `${attr.name}=${quote}${escapeAttributeValue(value, quote)}${quote}`;
 }
@@ -1659,6 +1640,25 @@ function hasOriginalLineBreak(node: Node, options: ParserOptions): boolean {
   return Boolean(range && originalText && /[\r\n]/.test(originalText.slice(range[0], range[1])));
 }
 
+// This string is also used inside quoted attributes. Keep literal data
+// between expressions, including spaces at the start and end of a branch.
+function stringifyProgram(program: Program, options?: ParserOptions): string {
+  const source = options?.originalText;
+  if (!source || !program.range) {
+    return program.rawWhitespace ?? stringifyInlineChildren(program.body, options);
+  }
+
+  const parts: string[] = [];
+  let cursor = program.range[0];
+  for (const child of program.body) {
+    if (child.type === 'TextNode' || !child.range) continue;
+    parts.push(source.slice(cursor, child.range[0]), stringifyNode(child, options));
+    cursor = child.range[1];
+  }
+  parts.push(source.slice(cursor, program.range[1]));
+  return parts.join('');
+}
+
 function stringifyNode(node: Node, options?: ParserOptions): string {
   switch (node.type) {
     case 'TextNode':
@@ -1692,7 +1692,7 @@ function stringifyNode(node: Node, options?: ParserOptions): string {
         getTrimOpen(block),
         getTrimClose(block),
       );
-      const program = block.program.rawWhitespace ?? stringifyInlineChildren(block.program.body as Node[], options);
+      const program = stringifyProgram(block.program, options);
       const inverseChain = (block.inverseChain ?? [])
         .map((branch) => {
           const branchExpression = buildExpression(branch);
@@ -1701,7 +1701,7 @@ function stringifyNode(node: Node, options?: ParserOptions): string {
             getTrimOpen(branch),
             getTrimClose(branch),
           );
-          return `${openBranch}${stringifyInlineChildren(branch.program.body as Node[], options)}`;
+          return `${openBranch}${stringifyProgram(branch.program, options)}`;
         })
         .join('');
       const inverse = block.inverse.body.length > 0 || block.inverse.rawWhitespace !== undefined
@@ -1709,7 +1709,7 @@ function stringifyNode(node: Node, options?: ParserOptions): string {
             templateDialect.getElseKeyword(),
             block.inverseTrimOpen ? '-' : '',
             block.inverseTrimClose ? '-' : '',
-          )}${block.inverse.rawWhitespace ?? stringifyInlineChildren(block.inverse.body as Node[], options)}`
+          )}${stringifyProgram(block.inverse, options)}`
         : '';
       const close = buildTemplateTag(
         templateDialect.getBlockClosePrefix(block.path),
@@ -1729,7 +1729,7 @@ function stringifyNode(node: Node, options?: ParserOptions): string {
       return `${open}${children}</${element.tag}>`;
     }
     case 'Program':
-      return node.rawWhitespace ?? (node as Program).body.map((child) => stringifyNode(child as Node, options)).join('');
+      return stringifyProgram(node, options);
     case 'UnmatchedNode':
       return (node as UnmatchedNode).raw;
     default:
@@ -2208,11 +2208,12 @@ function formatPartialParam(param: string, options: ParserOptions): Doc {
   return concat([firstLine, hardline, join(hardline, normalizedRest)]);
 }
 
-function formatMultilineComment(content: string, options: ParserOptions, inlineMarkers = false): Doc {
+function formatMultilineComment(node: CommentStatement, options: ParserOptions): Doc {
+  const { value: content, inline: inlineMarkers } = node;
   const hasStandaloneCloseMarker = inlineMarkers && /\n[ \t]*$/.test(content);
   const lines = trimSurroundingBlankLines(content.replace(/[ \t]+$/gm, '').split('\n'));
   const shouldInlineMarkup = !inlineMarkers && shouldFormatCommentAsInlineMarkup(lines);
-  const markers = templateDialect.getBlockCommentMarkers();
+  const markers = getNunjucksBlockCommentMarkers(node.trimOpen, node.trimClose);
 
   if (lines.length === 0) {
     return inlineMarkers ? markers.emptyInline : markers.emptyBlock;
@@ -2482,7 +2483,9 @@ function formatNunjucksRawExpression(expression: string, options: ParserOptions)
       const keepNextCollectionWithCall = char === '(' && (next === '{' || next === '[');
       const openerIndent = keepNextCollectionWithCall ? 0 : 1;
 
-      current = /:\s$/.test(current) ? current + char : current.trimEnd() + char;
+      // The whitespace pass already emits one separator where needed.
+      // Dropping it turns `if (condition)` into a call on the next parse.
+      current += char;
       stack.push({ opener: char, indent: openerIndent });
       level += openerIndent;
 

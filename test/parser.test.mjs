@@ -33,6 +33,18 @@ describe('nunjucks parser', () => {
     assert.equal(block.inverse.body[0].tag, 'p');
   });
 
+  it('recovers compact conditions without changing variable calls (#27)', () => {
+    const ast = parse('{%- if(a) %}A{% elif(b) %}B{% elseif(c) %}C{% endif -%}{{ if(x) }}');
+    const [block, call] = ast.body;
+    assert.equal(block.type, 'BlockStatement');
+    assert.equal(block.path, 'if');
+    assert.equal(block.rawExpression, 'if (a)');
+    assert.deepEqual(block.inverseChain.map(branch => branch.rawExpression), ['(b)', '(c)']);
+    assert.equal(block.trimOpen, true);
+    assert.equal(block.closeTrimClose, true);
+    assert.equal(call.rawExpression, 'if(x)');
+  });
+
   it('parses leading frontmatter as a dedicated node', () => {
     const ast = parse('---toml\ntitle = "Home"\n---\n<p>{{ user }}</p>');
     const frontmatter = ast.body[0];

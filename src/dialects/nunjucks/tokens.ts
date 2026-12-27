@@ -90,7 +90,10 @@ function parseDelimitedNunjucksToken(
   const rawInner = rawContent.trim();
   const trimOpen = rawContent.startsWith('-');
   const trimClose = rawContent.endsWith('-');
-  const inner = rawContent.slice(trimOpen ? 1 : 0, trimClose ? -1 : undefined).trim();
+  const content = rawContent.slice(trimOpen ? 1 : 0, trimClose ? -1 : undefined).trim();
+  // Older versions emitted `if(...)`. Keep the keyword separate from the
+  // condition for both statement classification and expression parsing.
+  const inner = tagKind === 'statement' ? content.replace(/^(if|elif|elseif)(?=\()/, '$1 ') : content;
   const baseToken = {
     rawContent,
     rawInner,
@@ -304,14 +307,16 @@ function getNunjucksBlockCommentTag(value: string): string {
   return '{# ' + value + ' #}';
 }
 
-function getNunjucksBlockCommentMarkers() {
+export function getNunjucksBlockCommentMarkers(trimOpen = false, trimClose = false) {
+  const blockOpen = trimOpen ? '{#-' : '{#';
+  const blockClose = trimClose ? '-#}' : '#}';
   return {
-    blockOpen: '{#',
-    blockClose: '#}',
-    inlineOpen: '{# ',
-    inlineClose: ' #}',
-    emptyBlock: '{##}',
-    emptyInline: '{#  #}',
+    blockOpen,
+    blockClose,
+    inlineOpen: blockOpen + ' ',
+    inlineClose: ' ' + blockClose,
+    emptyBlock: blockOpen + (trimOpen || trimClose ? '  ' : '') + blockClose,
+    emptyInline: blockOpen + '  ' + blockClose,
   };
 }
 

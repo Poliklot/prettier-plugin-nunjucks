@@ -53,6 +53,28 @@ for (const source of [
   '{{ "a as |x| b" }}\n', '{{ "a" + " ( b )" }}\n', '{% set value = "a ( b )" %}{{ value }}\n',
 ]) test(`dialect semantics: ${JSON.stringify(source)}`, () => prove(source, source.startsWith('<')));
 
+test('showExamples keeps the leading space inside the conditional title (#27)', async () => {
+  const source = `<span title="Tests {%- if variants %} ({{ variants | join(', ') }}){% endif %}">x</span>\n`;
+  for (const options of optionsMatrix) {
+    const config = { parser: 'nunjucks', plugins: [plugin], ...options };
+    const output = await prettier.format(source, config);
+    for (const variants of [null, ['small', 'large']]) {
+      const title = s => render(s, { variants }).match(/title="([^"]*)"/)[1];
+      assert.equal(title(output), title(source));
+    }
+    assert.equal(await prettier.format(output, config), output);
+  }
+});
+
+test('multiline comments keep whitespace control on either delimiter (#27)', async () => {
+  for (const [open, close] of [['{#-', '#}'], ['{#', '-#}'], ['{#-', '-#}']]) {
+    const source = 'A ' + open + '\n   first line\n   second line\n' + close + ' B\n';
+    await prove(source);
+    const once = await prettier.format(source, { parser: 'nunjucks', plugins: [plugin] });
+    assert.equal(once, 'A ' + open + '\n  first line\n  second line\n' + close + ' B\n');
+  }
+});
+
 test('whitespace-only inverse branches still produce output', async () => {
   await prove('A{% if ok %}B{% else %} {% endif %}C\n', false, { ...view, ok: false });
 });

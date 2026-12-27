@@ -150,6 +150,39 @@ describe('prettier-plugin-nunjucks formatting', () => {
     assert.equal(await format(output), output);
   });
 
+  // Reduced from the two GOV.UK fixtures in #27. A lost block boundary
+  // changes the indentation of either the closing tag or the HTML body.
+  for (const [fixture, source] of [
+    ['date-input', `<main>
+{%- if (show and active) %}
+  {% set v = "yes" %}
+{% endif -%}
+{{v}}
+</main>
+`],
+    ['showExamples', `{% for item in items %}
+  {% if (item == "a") or (show) %}
+    <div>
+      {{item}}
+    </div>
+  {% endif %}
+{% endfor %}
+`],
+  ]) {
+    it(`keeps wrapped conditions stable in ${fixture} (#27)`, async () => {
+      const options = { printWidth: 16 };
+      const once = await format(source, options);
+      const twice = await format(once, options);
+      assert.equal(twice, once);
+      assert.equal(await format(twice, options), once);
+      assert.match(once, /if \(\n/);
+      for (const show of [true, false]) {
+        const data = { show, active: true, items: ['a', 'b'] };
+        assert.equal(nunjucks.renderString(once, data), nunjucks.renderString(source, data));
+      }
+    });
+  }
+
   it('preserves elif and elseif branch keywords', async () => {
     const elifOutput = await format('{% if users %}<p>Users</p>{% elif archived %}<p>Archived</p>{% else %}<p>None</p>{% endif %}');
     assert.equal(elifOutput.includes('{% elif archived %}'), true);
