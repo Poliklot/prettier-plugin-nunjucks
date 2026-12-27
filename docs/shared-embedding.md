@@ -47,9 +47,9 @@ The `test/shared-embedding.test.mjs` suite executes the language's real template
 
 Nunjucks/Handlebars adapters additionally keep dynamic JS strings in their original quote style: if the requested `singleQuote` preference conflicts, the body remains source rather than moving an unknown runtime value between quote contexts. This is an opt-in core policy; the Mustache extraction retains its existing 0.2.1 policy. The formatter is not an escaping/validation layer for arbitrary runtime values, custom helpers, lambdas, or CSS produced dynamically. Input escaping and runtime correctness remain the template author's responsibility.
 
-## Existing corpus failures
+## GOV.UK corpus regression
 
-Two non-idempotent GOV.UK fixtures also fail in published prettier-plugin-nunjucks 0.2.0 with identical output. Track them separately in [#27](https://github.com/Poliklot/prettier-plugin-nunjucks/issues/27); do not skip them or claim a fully green corpus run.
+The two GOV.UK templates from [#27](https://github.com/Poliklot/prettier-plugin-nunjucks/issues/27) now keep their block structure when a parenthesized condition wraps. Both fixtures are part of the [tested corpus](OSS_CORPUS.md). The fix leaves embedded JS and CSS handling unchanged.
 
 ## Published core dependency
 
