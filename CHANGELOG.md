@@ -10,6 +10,15 @@
 * Preserve exact raw source on disabled/rejected embedding; preserve required dynamic JS key quotes, expression grouping, literal markers and string whitespace. Some formerly formatted unquoted template fragments now use conservative fallback.
 * See `docs/shared-embedding.md` and Poliklot/template-format-core#2 for the coordinated dependency and release gates.
 
+## [0.2.5](https://github.com/Poliklot/prettier-plugin-nunjucks/compare/prettier-plugin-nunjucks-v0.2.4...prettier-plugin-nunjucks-v0.2.5) (2026-12-27)
+
+
+### Bug Fixes
+
+* Keep multiline conditions stable across formatting passes, including the two GOV.UK templates in [#27](https://github.com/Poliklot/prettier-plugin-nunjucks/issues/27).
+* Preserve whitespace control markers when indenting multiline comments.
+* Keep spaces inside quoted attributes across conditional branches.
+
 ## [0.2.4](https://github.com/Poliklot/prettier-plugin-nunjucks/compare/prettier-plugin-nunjucks-v0.2.3...prettier-plugin-nunjucks-v0.2.4) (2026-11-17)
 
 
