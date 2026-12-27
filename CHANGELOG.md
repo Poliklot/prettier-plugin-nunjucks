@@ -15,8 +15,9 @@
 
 ### Bug Fixes
 
-* preserve spacing and stabilize multiline Nunjucks conditions and comments ([7b4090d](https://github.com/Poliklot/prettier-plugin-nunjucks/commit/7b4090d850ea2dc6840ab5ed9ed834a8b100ead9))
-* preserve spacing and stabilize multiline Nunjucks conditions and comments ([199cb45](https://github.com/Poliklot/prettier-plugin-nunjucks/commit/199cb45b42c40bc05dd25e1631fc732329dcbf75)), refs [#27](https://github.com/Poliklot/prettier-plugin-nunjucks/issues/27)
+* Keep multiline conditions stable across formatting passes, including the two GOV.UK templates in [#27](https://github.com/Poliklot/prettier-plugin-nunjucks/issues/27).
+* Preserve whitespace control markers when indenting multiline comments.
+* Keep spaces inside quoted attributes across conditional branches.
 
 ## [0.2.4](https://github.com/Poliklot/prettier-plugin-nunjucks/compare/prettier-plugin-nunjucks-v0.2.3...prettier-plugin-nunjucks-v0.2.4) (2026-11-17)
 
